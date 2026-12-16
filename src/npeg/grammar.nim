@@ -8,7 +8,7 @@ import npeg/[common,dot]
 # The pattern library is itself a grammar where all patterns are stored with
 # qualified names in the form of <libname>.<pattname>. At grammar link time all
 # unresolved patterns are looked up from the library of the grammar, see
-# libLoad() in parsepatt.nim.
+# pegLibLoad() in patlib.nim.
 
 # Store a grammar in the library.  The rule names and all unqualified
 # identifiers in the grammar are expanded to qualified names in the form

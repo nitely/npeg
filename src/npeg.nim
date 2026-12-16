@@ -60,7 +60,7 @@ runnableExamples:
 import tables
 import macros
 import strutils
-import npeg/[common,codegen,capture,parsepatt,grammar,dot]
+import npeg/[common,codegen,capture,parsepatt,grammar,dot,patlib]
 
 export NPegException,
        NPegStackOverflowError,
@@ -73,7 +73,7 @@ export NPegException,
 
 proc pegAux(name: string, subjectType, userDataType, userDataId, n: NimNode): NimNode =
   var dot = newDot(name)
-  var grammar = parseGrammar(n, dot, lib = libLoad())
+  var grammar = parseGrammar(n, dot, lib = pegLibLoad())
   var program = grammar.link(name, dot)
   let code = program.genCode(subjectType, userDataType, userDataId)
   dot.dump()
@@ -127,7 +127,7 @@ template patt*(n: untyped, code: untyped): untyped =
 macro grammar*(libNameNode: untyped, n: untyped) =
   ## This macro defines a collection of rules to be stored in NPeg's global
   ## grammar library.
-  libDefine(libNameNode.strVal, n)
+  pegLibDefine(libNameNode.strVal, n)
 
 
 proc match*[S, T](p: Parser, s: openArray[S], userData: var T): MatchResult[S] =
