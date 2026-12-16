@@ -1,6 +1,7 @@
 
 import tables
 import macros
+import macrocache
 import strutils
 import npeg/[common,dot]
 
@@ -68,16 +69,14 @@ proc libImportTemplate*(name: string): Template =
 
 
 # Shadow the given name in the grammar by creating an unique new name,
-# and moving the original rule. The name is the first one not used in the
-# grammar or the library; a counter would not survive from one macro call
-# to the next on all Nim versions.
+# and moving the original rule. A {.global.} counter inside the proc would
+# restart at every macro call on Nim < 2.4.
+
+const shadowId = CacheCounter"npeg.shadowId"
 
 proc shadow*(grammar: Grammar, name: string): string =
-  var id = 1
-  var name2 = name & "-" & $id
-  while name2 in grammar.rules or name2 in gPattLib.rules:
-    inc id
-    name2 = name & "-" & $id
+  inc shadowId
+  let name2 = name & "-" & $shadowId.value
   when npegDebug:
     echo "  shadow ", name, " -> ", name2
   grammar.rules[name2] = grammar.rules[name]
