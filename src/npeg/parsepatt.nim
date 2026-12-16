@@ -8,20 +8,22 @@ when npegGraph:
 
 # Recursively compile a PEG rule to a Pattern
 
-proc parsePatt*(pattName: string, nn: NimNode, grammar: Grammar, dot: Dot = nil): Patt =
+proc parsePatt*(pattName: string, nn: NimNode, grammar, lib: Grammar, dot: Dot = nil): Patt =
 
   when npegDebug:
     echo "parse ", pattName, " <- ", nn.repr
 
+  var errNode = nn
+
   proc aux(n: NimNode): Patt =
 
-    setKrakNode(n)
+    errNode = n
 
     proc inlineOrCall(callName: string): Patt =
 
       # Try to import symbol early so we might be able to inline or shadow it
       if callName notin grammar.rules:
-        discard libImportRule(callName, grammar)
+        discard libImportRule(callName, grammar, lib)
 
       if pattName == callName:
         if pattName in grammar.rules:
@@ -44,7 +46,7 @@ proc parsePatt*(pattName: string, nn: NimNode, grammar: Grammar, dot: Dot = nil)
       let t = if tName in grammar.templates:
         grammar.templates[tName]
       else:
-        libImportTemplate(tName)
+        libImportTemplate(tName, lib)
       if t != nil:
         if arg.len-1 != t.args.len:
           krak arg, "Wrong number of arguments for template " & tName & "(" & $(t.args.join(",")) & ")"
@@ -172,7 +174,10 @@ proc parsePatt*(pattName: string, nn: NimNode, grammar: Grammar, dot: Dot = nil)
       if i.nimNode == nil:
         i.nimNode = n
 
-  result = aux(nn.flattenChoice())
+  try:
+    result = aux(nn.flattenChoice())
+  except PattError as e:
+    krak errNode, e.msg
   dot.addPatt(pattName, result.len)
 
 
@@ -181,7 +186,7 @@ proc parsePatt*(pattName: string, nn: NimNode, grammar: Grammar, dot: Dot = nil)
 # pattern
 #
 
-proc parseGrammar*(ns: NimNode, dot: Dot=nil, dumpRailroad = true): Grammar =
+proc parseGrammar*(ns: NimNode, lib: Grammar, dot: Dot=nil, dumpRailroad = true): Grammar =
   result = new Grammar
 
   for n in ns:
@@ -195,7 +200,7 @@ proc parseGrammar*(ns: NimNode, dot: Dot=nil, dumpRailroad = true): Grammar =
                        expectIdent n[1][0], ">"
                      n[1][1].repr
                    else: n[1].repr
-        var patt = parsePatt(name, n[2], result, dot)
+        var patt = parsePatt(name, n[2], result, lib, dot)
         if n.len == 4:
           patt = newPatt(patt, ckCodeBlock)
           patt[patt.high].capAction = n[3]
@@ -203,7 +208,7 @@ proc parseGrammar*(ns: NimNode, dot: Dot=nil, dumpRailroad = true): Grammar =
 
         when npegGraph:
           if dumpRailroad:
-            echo parseRailroad(n[2], result).wrap(name)
+            echo parseRailroad(n[2], result, lib).wrap(name)
 
       of nnkCall:
         if n.len > 3:

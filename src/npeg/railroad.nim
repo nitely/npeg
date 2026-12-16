@@ -213,7 +213,7 @@ proc `{}`*(p: Node, range: HSlice[system.BiggestInt, system.BiggestInt]): Node =
 # checking. This will always run after parsePatt(), so any errors would already
 # have been caught there
 
-proc parseRailRoad*(nn: NimNode, grammar: Grammar): Node =
+proc parseRailRoad*(nn: NimNode, grammar, lib: Grammar): Node =
 
   proc aux(n: NimNode): Node =
 
@@ -221,7 +221,7 @@ proc parseRailRoad*(nn: NimNode, grammar: Grammar): Node =
       let t = if name in grammar.templates:
         grammar.templates[name]
       else:
-        libImportTemplate(name)
+        libImportTemplate(name, lib)
       if t != nil:
         proc aux(n: NimNode): NimNode =
           if n.kind == nnkIdent and n.strVal in t.args:

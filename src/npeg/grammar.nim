@@ -1,24 +1,21 @@
 
 import tables
 import macros
+import macrocache
 import strutils
 import npeg/[common,dot]
 
-# This is the global instance of pattern library. This is itself a grammar
-# where all patterns are stored with qualified names in the form of
-# <libname>.<pattname>.  At grammar link time all unresolved patterns are
-# looked up from this global table.
-
-var gPattLib {.compileTime.} = new Grammar
-
-
+# The pattern library is itself a grammar where all patterns are stored with
+# qualified names in the form of <libname>.<pattname>. At grammar link time all
+# unresolved patterns are looked up from the library, see pegLibLoad() in
+# patlib.nim.
 
 # Store a grammar in the library.  The rule names and all unqualified
 # identifiers in the grammar are expanded to qualified names in the form
 # <libname>.<pattname> to make sure they are easily resolved when they are
 # later imported by other grammars.
 
-proc libStore*(libName: string, grammar: Grammar) =
+proc libStore*(lib: Grammar, libName: string, grammar: Grammar) =
 
   proc qualify(name: string): string =
     if libName.len > 0: libName & "." & name else: name
@@ -32,10 +29,10 @@ proc libStore*(libName: string, grammar: Grammar) =
         if "." notin i2.callLabel:
           i2.callLabel = qualify(i2.callLabel)
       rule2.patt.add i2
-    gPattLib.rules[rulename2] = rule2
+    lib.rules[rulename2] = rule2
 
   for tname, t in grammar.templates:
-    gPattLib.templates[qualify(tname)] = t
+    lib.templates[qualify(tname)] = t
 
 #
 # Add rule to a grammer
@@ -53,26 +50,28 @@ proc addRule*(grammar: Grammar, name: string, patt: Patt, repr: string = "", lin
 # Try to import the given rule from the pattern library into a grammar. Returns
 # true if import succeeded, false if not found.
 
-proc libImportRule*(name: string, grammar: Grammar): bool =
-  if name in gPattLib.rules:
-    grammar.addRule name, gPattLib.rules[name].patt
+proc libImportRule*(name: string, grammar, lib: Grammar): bool =
+  if name in lib.rules:
+    grammar.addRule name, lib.rules[name].patt
     when npegDebug:
       echo "importing ", name
     return true
 
 
-proc libImportTemplate*(name: string): Template =
-  if name in gPattLib.templates:
-    result = gPattLib.templates[name]
+proc libImportTemplate*(name: string, lib: Grammar): Template =
+  if name in lib.templates:
+    result = lib.templates[name]
 
 
 # Shadow the given name in the grammar by creating an unique new name,
-# and moving the original rule
+# and moving the original rule. A {.global.} counter inside the proc would
+# restart at every macro call on Nim < 2.4.
+
+const shadowId = CacheCounter"npeg.shadowId"
 
 proc shadow*(grammar: Grammar, name: string): string =
-  var gShadowId {.global.} = 0
-  inc gShadowId
-  let name2 = name & "-" & $gShadowId
+  inc shadowId
+  let name2 = name & "-" & $shadowId.value
   when npegDebug:
     echo "  shadow ", name, " -> ", name2
   grammar.rules[name2] = grammar.rules[name]
@@ -84,7 +83,7 @@ proc shadow*(grammar: Grammar, name: string): string =
 # pattern. Start with the initial rule, add all other non terminals and fixup
 # opCall addresses
 
-proc link*(grammar: Grammar, initial_name: string, dot: Dot = nil): Program =
+proc link*(grammar, lib: Grammar, initial_name: string, dot: Dot = nil): Program =
 
   if initial_name notin grammar.rules:
     error "inital rule '" & initial_name & "' not found"
@@ -108,7 +107,7 @@ proc link*(grammar: Grammar, initial_name: string, dot: Dot = nil): Program =
 
     for i in rule.patt:
       if i.op == opCall and i.callLabel notin symTab:
-        if i.callLabel notin grammar.rules and not libImportRule(i.callLabel, grammar):
+        if i.callLabel notin grammar.rules and not libImportRule(i.callLabel, grammar, lib):
           error "Npeg: rule \"" & name & "\" is referencing undefined rule \"" & i.callLabel & "\""
         dot.add(name, i.callLabel, "call")
         emit i.callLabel

@@ -4,6 +4,7 @@ import unicode
 import npeg
 import npeg/lib/types
 import npeg/lib/utf8
+import libdefs
 
 {.push warning[Spacing]: off.}
 
@@ -36,3 +37,22 @@ suite "unit tests":
     doAssert not patt(utf8.upper).match("ë").ok
     doAssert not patt(utf8.lower).match("Ɵ").ok
     doAssert     patt(utf8.lower).match("ë").ok
+
+  test "library from another module":
+    doAssert     patt(testlib.word * !1).match("abc").ok
+    doAssert not patt(testlib.word * !1).match("abc1").ok
+    doAssert     patt(testlib.pair(testlib.word, testlib.number) * !1).match("a=1").ok
+    doAssert not patt(testlib.pair(testlib.word, testlib.number) * !1).match("a=b").ok
+    doAssert     patt(testlib.item * !1).match("a=1").ok
+    doAssert not patt(testlib.item * !1).match("no=1").ok
+
+  test "library rule shadowing from another module":
+    doAssert     patt(testlibGreeting * !1).match("hello").ok
+    doAssert     patt(testlibGreeting * !1).match("hello!").ok
+    doAssert not patt(testlibGreeting * !1).match("hello?").ok
+
+    # Shadow the library rule again; it already shadows a rule itself
+    let p = peg "line":
+      testlibGreeting <- >testlibGreeting
+      line <- testlibGreeting * ',' * >testlib.word * !1
+    doAssert p.match("hello!,world").captures == @["hello!", "world"]
