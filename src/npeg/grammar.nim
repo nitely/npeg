@@ -7,7 +7,8 @@ import npeg/[common,dot]
 # This is the global instance of pattern library. This is itself a grammar
 # where all patterns are stored with qualified names in the form of
 # <libname>.<pattname>.  At grammar link time all unresolved patterns are
-# looked up from this global table.
+# looked up from this global table. It holds the library of this compiler
+# process only; it is filled from the macrocache by libLoad() in parsepatt.nim.
 
 var gPattLib {.compileTime.} = new Grammar
 
@@ -67,12 +68,16 @@ proc libImportTemplate*(name: string): Template =
 
 
 # Shadow the given name in the grammar by creating an unique new name,
-# and moving the original rule
+# and moving the original rule. The name is the first one not used in the
+# grammar or the library; a counter would not survive from one macro call
+# to the next on all Nim versions.
 
 proc shadow*(grammar: Grammar, name: string): string =
-  var gShadowId {.global.} = 0
-  inc gShadowId
-  let name2 = name & "-" & $gShadowId
+  var id = 1
+  var name2 = name & "-" & $id
+  while name2 in grammar.rules or name2 in gPattLib.rules:
+    inc id
+    name2 = name & "-" & $id
   when npegDebug:
     echo "  shadow ", name, " -> ", name2
   grammar.rules[name2] = grammar.rules[name]

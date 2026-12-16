@@ -1,5 +1,5 @@
 
-import tables, macros, sequtils, strutils, algorithm
+import tables, macros, macrocache, sequtils, strutils, algorithm
 import npeg/[common,patt,dot,grammar]
 
 when npegGraph:
@@ -218,4 +218,32 @@ proc parseGrammar*(ns: NimNode, dot: Dot=nil, dumpRailroad = true): Grammar =
 
     else:
       error "Expected PEG rule (name <- ...)", n
+
+
+#
+# The pattern library is filled by the `grammar` macro in one module and used
+# by the `peg` macro in another. Compile-time variables do not carry over from
+# one module to the next when each module is compiled by its own process
+# (--ic:on), so the sources of the library grammars are shared through the
+# macrocache instead, and each process parses them into its own library.
+#
+
+const libSources = CacheSeq"npeg.libSources"
+var libLoaded {.compileTime.} = 0
+
+# Parse the library grammars that are not yet in this process's library
+
+proc libLoad*() =
+  while libLoaded < libSources.len:
+    let n = libSources[libLoaded]
+    inc libLoaded
+    libStore(n[0].strVal, parseGrammar(n[1], dumpRailroad = false))
+
+# Add a grammar to the library of this module and of all modules importing it
+
+proc libDefine*(libName: string, n: NimNode) =
+  libLoad()
+  libSources.add newTree(nnkPar, newLit(libName), n)
+  inc libLoaded
+  libStore(libName, parseGrammar(n, dumpRailroad = libName != ""))
 
