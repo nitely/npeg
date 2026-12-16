@@ -13,9 +13,11 @@ proc parsePatt*(pattName: string, nn: NimNode, grammar: Grammar, dot: Dot = nil)
   when npegDebug:
     echo "parse ", pattName, " <- ", nn.repr
 
+  var errNode = nn
+
   proc aux(n: NimNode): Patt =
 
-    setKrakNode(n)
+    errNode = n
 
     proc inlineOrCall(callName: string): Patt =
 
@@ -44,7 +46,7 @@ proc parsePatt*(pattName: string, nn: NimNode, grammar: Grammar, dot: Dot = nil)
       let t = if tName in grammar.templates:
         grammar.templates[tName]
       else:
-        libImportTemplate(tName)
+        libImportTemplate(tName, grammar)
       if t != nil:
         if arg.len-1 != t.args.len:
           krak arg, "Wrong number of arguments for template " & tName & "(" & $(t.args.join(",")) & ")"
@@ -172,7 +174,10 @@ proc parsePatt*(pattName: string, nn: NimNode, grammar: Grammar, dot: Dot = nil)
       if i.nimNode == nil:
         i.nimNode = n
 
-  result = aux(nn.flattenChoice())
+  try:
+    result = aux(nn.flattenChoice())
+  except PattError as e:
+    krak errNode, e.msg
   dot.addPatt(pattName, result.len)
 
 
@@ -181,8 +186,9 @@ proc parsePatt*(pattName: string, nn: NimNode, grammar: Grammar, dot: Dot = nil)
 # pattern
 #
 
-proc parseGrammar*(ns: NimNode, dot: Dot=nil, dumpRailroad = true): Grammar =
+proc parseGrammar*(ns: NimNode, dot: Dot=nil, dumpRailroad = true, lib: Grammar = nil): Grammar =
   result = new Grammar
+  result.lib = lib
 
   for n in ns:
 
@@ -222,28 +228,25 @@ proc parseGrammar*(ns: NimNode, dot: Dot=nil, dumpRailroad = true): Grammar =
 
 #
 # The pattern library is filled by the `grammar` macro in one module and used
-# by the `peg` macro in another. Compile-time variables do not carry over from
+# by the `peg` macro in another. Compile-time variables do not carry state from
 # one module to the next when each module is compiled by its own process
-# (--ic:on), so the sources of the library grammars are shared through the
-# macrocache instead, and each process parses them into its own library.
+# (--ic:on), so the library grammars are stored in the macrocache, and every
+# macro call parses them into its own library.
 #
 
 const libSources = CacheSeq"npeg.libSources"
-var libLoaded {.compileTime.} = 0
 
-# Parse the library grammars that are not yet in this process's library
+# Parse the library grammars, in the order they were defined
 
-proc libLoad*() =
-  while libLoaded < libSources.len:
-    let n = libSources[libLoaded]
-    inc libLoaded
-    libStore(n[0].strVal, parseGrammar(n[1], dumpRailroad = false))
+proc libLoad*(): Grammar =
+  result = new Grammar
+  for n in libSources:
+    result.libStore(n[0].strVal, parseGrammar(n[1], dumpRailroad = false, lib = result))
 
-# Add a grammar to the library of this module and of all modules importing it
+# Add a grammar to the library of this module and of all modules importing it.
+# It is parsed here as well, to report errors where it is defined.
 
 proc libDefine*(libName: string, n: NimNode) =
-  libLoad()
+  discard parseGrammar(n, dumpRailroad = libName != "", lib = libLoad())
   libSources.add newTree(nnkPar, newLit(libName), n)
-  inc libLoaded
-  libStore(libName, parseGrammar(n, dumpRailroad = libName != ""))
 

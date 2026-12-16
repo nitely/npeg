@@ -221,7 +221,7 @@ proc parseRailRoad*(nn: NimNode, grammar: Grammar): Node =
       let t = if name in grammar.templates:
         grammar.templates[name]
       else:
-        libImportTemplate(name)
+        libImportTemplate(name, grammar)
       if t != nil:
         proc aux(n: NimNode): NimNode =
           if n.kind == nnkIdent and n.strVal in t.args:

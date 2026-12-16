@@ -149,6 +149,7 @@ type
   Grammar* = ref object
     rules*: Table[string, Rule]
     templates*: Table[string, Template]
+    lib*: Grammar # The library where unresolved names are looked up
 
 #
 # SymTab implementation
@@ -180,19 +181,17 @@ proc contains*(s: SymTab, name: string): bool =
 
 #
 # Some glue to report parse errors without having to pass the original
-# NimNode all the way down the call stack
+# NimNode all the way down the call stack: krak(msg) raises a PattError,
+# which parsePatt() reports at the node it is parsing.
 #
 
-var gCurErrorNode {.compileTime} = newEmptyNode()
-
-proc setKrakNode*(n: NimNode) =
-  gCurErrorNode.copyLineInfo(n)
+type PattError* = object of CatchableError
 
 template krak*(n: NimNode, msg: string) =
   error "NPeg: error at '" & n.repr & "': " & msg & "\n", n
 
 template krak*(msg: string) =
-  krak gCurErrorNode, msg
+  raise newException(PattError, msg)
 
 
 #
