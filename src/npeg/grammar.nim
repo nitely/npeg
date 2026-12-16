@@ -7,8 +7,8 @@ import npeg/[common,dot]
 
 # The pattern library is itself a grammar where all patterns are stored with
 # qualified names in the form of <libname>.<pattname>. At grammar link time all
-# unresolved patterns are looked up from the library of the grammar, see
-# pegLibLoad() in patlib.nim.
+# unresolved patterns are looked up from the library, see pegLibLoad() in
+# patlib.nim.
 
 # Store a grammar in the library.  The rule names and all unqualified
 # identifiers in the grammar are expanded to qualified names in the form
@@ -50,17 +50,17 @@ proc addRule*(grammar: Grammar, name: string, patt: Patt, repr: string = "", lin
 # Try to import the given rule from the pattern library into a grammar. Returns
 # true if import succeeded, false if not found.
 
-proc libImportRule*(name: string, grammar: Grammar): bool =
-  if grammar.lib != nil and name in grammar.lib.rules:
-    grammar.addRule name, grammar.lib.rules[name].patt
+proc libImportRule*(name: string, grammar, lib: Grammar): bool =
+  if name in lib.rules:
+    grammar.addRule name, lib.rules[name].patt
     when npegDebug:
       echo "importing ", name
     return true
 
 
-proc libImportTemplate*(name: string, grammar: Grammar): Template =
-  if grammar.lib != nil and name in grammar.lib.templates:
-    result = grammar.lib.templates[name]
+proc libImportTemplate*(name: string, lib: Grammar): Template =
+  if name in lib.templates:
+    result = lib.templates[name]
 
 
 # Shadow the given name in the grammar by creating an unique new name,
@@ -83,7 +83,7 @@ proc shadow*(grammar: Grammar, name: string): string =
 # pattern. Start with the initial rule, add all other non terminals and fixup
 # opCall addresses
 
-proc link*(grammar: Grammar, initial_name: string, dot: Dot = nil): Program =
+proc link*(grammar, lib: Grammar, initial_name: string, dot: Dot = nil): Program =
 
   if initial_name notin grammar.rules:
     error "inital rule '" & initial_name & "' not found"
@@ -107,7 +107,7 @@ proc link*(grammar: Grammar, initial_name: string, dot: Dot = nil): Program =
 
     for i in rule.patt:
       if i.op == opCall and i.callLabel notin symTab:
-        if i.callLabel notin grammar.rules and not libImportRule(i.callLabel, grammar):
+        if i.callLabel notin grammar.rules and not libImportRule(i.callLabel, grammar, lib):
           error "Npeg: rule \"" & name & "\" is referencing undefined rule \"" & i.callLabel & "\""
         dot.add(name, i.callLabel, "call")
         emit i.callLabel

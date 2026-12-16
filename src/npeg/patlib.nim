@@ -18,11 +18,11 @@ const libSources = CacheSeq"npeg.libSources"
 proc pegLibLoad*(): Grammar =
   result = new Grammar
   for n in libSources:
-    result.libStore(n[0].strVal, parseGrammar(n[1], dumpRailroad = false, lib = result))
+    result.libStore(n[0].strVal, parseGrammar(n[1], result, dumpRailroad = false))
 
 # Add a grammar to the library of this module and of all modules importing it.
 # It is parsed here as well, to report errors where it is defined.
 
 proc pegLibDefine*(libName: string, n: NimNode) =
-  discard parseGrammar(n, dumpRailroad = libName != "", lib = pegLibLoad())
+  discard parseGrammar(n, pegLibLoad(), dumpRailroad = libName != "")
   libSources.add newTree(nnkPar, newLit(libName), n)

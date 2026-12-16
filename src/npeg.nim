@@ -72,9 +72,10 @@ export NPegException,
 # Create a parser for a PEG grammar
 
 proc pegAux(name: string, subjectType, userDataType, userDataId, n: NimNode): NimNode =
+  let lib = pegLibLoad()
   var dot = newDot(name)
-  var grammar = parseGrammar(n, dot, lib = pegLibLoad())
-  var program = grammar.link(name, dot)
+  var grammar = parseGrammar(n, lib, dot)
+  var program = grammar.link(lib, name, dot)
   let code = program.genCode(subjectType, userDataType, userDataId)
   dot.dump()
   code

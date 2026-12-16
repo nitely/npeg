@@ -8,7 +8,7 @@ when npegGraph:
 
 # Recursively compile a PEG rule to a Pattern
 
-proc parsePatt*(pattName: string, nn: NimNode, grammar: Grammar, dot: Dot = nil): Patt =
+proc parsePatt*(pattName: string, nn: NimNode, grammar, lib: Grammar, dot: Dot = nil): Patt =
 
   when npegDebug:
     echo "parse ", pattName, " <- ", nn.repr
@@ -23,7 +23,7 @@ proc parsePatt*(pattName: string, nn: NimNode, grammar: Grammar, dot: Dot = nil)
 
       # Try to import symbol early so we might be able to inline or shadow it
       if callName notin grammar.rules:
-        discard libImportRule(callName, grammar)
+        discard libImportRule(callName, grammar, lib)
 
       if pattName == callName:
         if pattName in grammar.rules:
@@ -46,7 +46,7 @@ proc parsePatt*(pattName: string, nn: NimNode, grammar: Grammar, dot: Dot = nil)
       let t = if tName in grammar.templates:
         grammar.templates[tName]
       else:
-        libImportTemplate(tName, grammar)
+        libImportTemplate(tName, lib)
       if t != nil:
         if arg.len-1 != t.args.len:
           krak arg, "Wrong number of arguments for template " & tName & "(" & $(t.args.join(",")) & ")"
@@ -186,9 +186,8 @@ proc parsePatt*(pattName: string, nn: NimNode, grammar: Grammar, dot: Dot = nil)
 # pattern
 #
 
-proc parseGrammar*(ns: NimNode, dot: Dot=nil, dumpRailroad = true, lib: Grammar = nil): Grammar =
+proc parseGrammar*(ns: NimNode, lib: Grammar, dot: Dot=nil, dumpRailroad = true): Grammar =
   result = new Grammar
-  result.lib = lib
 
   for n in ns:
 
@@ -201,7 +200,7 @@ proc parseGrammar*(ns: NimNode, dot: Dot=nil, dumpRailroad = true, lib: Grammar 
                        expectIdent n[1][0], ">"
                      n[1][1].repr
                    else: n[1].repr
-        var patt = parsePatt(name, n[2], result, dot)
+        var patt = parsePatt(name, n[2], result, lib, dot)
         if n.len == 4:
           patt = newPatt(patt, ckCodeBlock)
           patt[patt.high].capAction = n[3]
@@ -209,7 +208,7 @@ proc parseGrammar*(ns: NimNode, dot: Dot=nil, dumpRailroad = true, lib: Grammar 
 
         when npegGraph:
           if dumpRailroad:
-            echo parseRailroad(n[2], result).wrap(name)
+            echo parseRailroad(n[2], result, lib).wrap(name)
 
       of nnkCall:
         if n.len > 3:

@@ -149,7 +149,6 @@ type
   Grammar* = ref object
     rules*: Table[string, Rule]
     templates*: Table[string, Template]
-    lib*: Grammar # The library where unresolved names are looked up
 
 #
 # SymTab implementation
